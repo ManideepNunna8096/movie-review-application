@@ -1,39 +1,32 @@
 package nunna.manideep.movies;
 
-import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.HttpStatus;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.bind.annotation.CrossOrigin;
-import org.bson.types.ObjectId;
-
-import java.util.List;
-import java.util.Optional;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1/movies")
-@CrossOrigin(origins = "http://localhost:5173")
 public class MovieController {
-
-    @Autowired
-    private MovieService movieService;
+    private final MovieService movieService;
+    public MovieController(MovieService movieService) { this.movieService = movieService; }
 
     @GetMapping
-    public ResponseEntity<List<Movie>> getAllMovies() {
-        return new ResponseEntity<List<Movie>>(
-                movieService.allMovies(),
-                HttpStatus.OK
-        );
+    public ResponseEntity<PageResponse<Movie>> getMovies(
+        @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "20") int size,
+        @RequestParam(required = false) String search,
+        @RequestParam(required = false) String genre,
+        @RequestParam(defaultValue = "title") String sort,
+        @RequestParam(defaultValue = "asc") String direction) {
+        Page<Movie> result = movieService.searchMovies(page, size, search, genre, sort, direction);
+        return ResponseEntity.ok(PageResponse.from(result));
     }
 
+    @GetMapping("/genres")
+    public ResponseEntity<java.util.List<String>> genres() { return ResponseEntity.ok(movieService.genres()); }
+
     @GetMapping("/{imdbId}")
-    public ResponseEntity<Optional<Movie>> getSingleMovie(@PathVariable String imdbId) {
-        return new ResponseEntity<Optional<Movie>>(
-                movieService.singleMovie(imdbId),
-                HttpStatus.OK
-        );
+    public ResponseEntity<Movie> getSingleMovie(@PathVariable String imdbId) {
+        return ResponseEntity.ok(movieService.singleMovie(imdbId));
     }
 }

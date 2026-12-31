@@ -32,6 +32,16 @@ build/
 ### VS Code ###
 .vscode/
 
+### Node / Frontend ###
+node_modules/
+dist/
+
 ### ENV Files ###
 .env
+**/.env
 
+### Local Notes & Docs (not pushed to GitHub) ###
+INTERVIEW_MASTER_NOTES.md
+INTERVIEW_PREPARATION.md
+PROJECT_DOCUMENTATION.md
+API_DOCUMENTATION.md

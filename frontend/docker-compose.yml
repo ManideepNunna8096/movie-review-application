@@ -1,0 +1,54 @@
+services:
+  mongo:
+    image: mongo:7
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - movie-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  mongo-init:
+    image: mongo:7
+    depends_on:
+      mongo:
+        condition: service_healthy
+    entrypoint: ["bash", "-lc", "mongosh --host mongo --quiet --eval 'try { rs.status(); } catch (error) { rs.initiate({_id: \"rs0\", members: [{_id: 0, host: \"mongo:27017\"}]}); }'"]
+    restart: "no"
+
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    environment:
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/movie-api-db?replicaSet=rs0}
+      MONGO_DATABASE: ${MONGO_DATABASE:-movie-api-db}
+      CORS_ALLOWED_ORIGIN: ${CORS_ALLOWED_ORIGIN:-http://localhost:5173}
+      ADMIN_BOOTSTRAP_ENABLED: ${ADMIN_BOOTSTRAP_ENABLED:-false}
+      APP_ADMIN_EMAIL: ${APP_ADMIN_EMAIL:-}
+      APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:-}
+      IMPORT_SAMPLE_MOVIES: ${IMPORT_SAMPLE_MOVIES:-true}
+      MIGRATE_LEGACY_REVIEWS: ${MIGRATE_LEGACY_REVIEWS:-false}
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+    expose:
+      - "8080"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+
+volumes:
+  movie-data:

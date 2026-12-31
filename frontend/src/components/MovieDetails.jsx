@@ -1,162 +1,83 @@
 import { useState, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
 import Reviews from './Reviews'
+import { apiFetch, readApiError } from '../lib/api'
+import { safeHttpsUrl } from '../lib/safeUrl'
 
 function MovieDetails() {
-
   const { imdbId } = useParams()
-
   const [movie, setMovie] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const [loadedId, setLoadedId] = useState(null)
   const [error, setError] = useState('')
+  const [refreshSequence, setRefreshSequence] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
-
-    fetch(`http://localhost:8080/api/v1/movies/${imdbId}`, {
-      signal: controller.signal
-    })
-      .then(response => {
-
-        if (!response.ok) {
-          throw new Error('Failed to fetch movie')
-        }
-
+    apiFetch(`/api/v1/movies/${encodeURIComponent(imdbId)}`, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(await readApiError(response, 'Failed to fetch movie.'))
         return response.json()
       })
-      .then(data => {
-
-        if (!data || typeof data !== 'object') {
-          throw new Error('Movie not found')
-        }
-
+      .then((data) => {
+        if (!data || typeof data !== 'object') throw new Error('Movie not found.')
         setMovie(data)
-        setLoading(false)
+        setError('')
+        setLoadedId(imdbId)
       })
-      .catch(error => {
-        if (error.name === 'AbortError') {
-          return
+      .catch((requestError) => {
+        if (requestError.name !== 'AbortError') {
+          setError(requestError.message)
+          setLoadedId(imdbId)
         }
-
-        setError(error.message)
-        setLoading(false)
       })
-
     return () => controller.abort()
-  }, [imdbId])
+  }, [imdbId, refreshSequence])
 
-  const title = movie?.title || 'Untitled movie'
-  const genres = Array.isArray(movie?.genres) ? movie.genres : []
-  const backdrops = Array.isArray(movie?.backdrops)
-    ? movie.backdrops.filter(
-      (backdrop) => typeof backdrop === 'string' && backdrop.trim()
-    )
+  const loading = loadedId !== imdbId
+  const currentMovie = loadedId === imdbId ? movie : null
+  const title = currentMovie?.title || 'Untitled movie'
+  const genres = Array.isArray(currentMovie?.genres) ? currentMovie.genres : []
+  const backdrops = Array.isArray(currentMovie?.backdrops)
+    ? currentMovie.backdrops.map(safeHttpsUrl).filter(Boolean)
     : []
+  const posterUrl = safeHttpsUrl(currentMovie?.poster)
+  const trailerUrl = safeHttpsUrl(currentMovie?.trailerLink)
 
   return (
     <main>
-
-      {loading && <p>Loading movie...</p>}
-
-      {error && <p>{error}</p>}
-
-      {movie && (
+      {loading && <p role="status">Loading movie...</p>}
+      {!loading && error && <p role="alert">{error}</p>}
+      {currentMovie && (
         <>
-
-          {/* Large Movie Backdrop */}
-
-          {backdrops.length > 0 && (
-            <div className="movie-backdrop">
-
-              <img
-                src={backdrops[0]}
-                alt={title}
-              />
-
-            </div>
-          )}
-
-          {/* Movie Details */}
-
+          {backdrops.length > 0 && <div className="movie-backdrop"><img src={backdrops[0]} alt={title} /></div>}
           <div className="movie-details">
-
             <div className="movie-details-poster">
-
-              {movie.poster ? (
-                <img
-                  src={movie.poster}
-                  alt={title}
-                />
-              ) : (
-                <div className="movie-details-poster-placeholder">
-                  Poster unavailable
-                </div>
-              )}
-
+              {posterUrl ? <img src={posterUrl} alt={title} loading="lazy" decoding="async" /> :
+                <div className="movie-details-poster-placeholder">Poster unavailable</div>}
             </div>
-
             <div className="movie-details-info">
-
               <h1>{title}</h1>
-
-              <p>
-                <strong>Release Date:</strong> {movie.releaseDate || 'Unavailable'}
-              </p>
-
-              <p>
-                <strong>Genres:</strong> {genres.length > 0 ? genres.join(', ') : 'Unavailable'}
-              </p>
-
-              {movie.trailerLink ? (
-                <a
-                  className="trailer-button"
-                  href={movie.trailerLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  ▶ Watch Trailer
-                </a>
-              ) : (
-                <p>Trailer unavailable.</p>
-              )}
-
+              <p><strong>Release Date:</strong> {currentMovie.releaseDate || 'Unavailable'}</p>
+              <p><strong>Genres:</strong> {genres.length ? genres.join(', ') : 'Unavailable'}</p>
+              <p className="movie-rating"><strong>Rating:</strong> {currentMovie.ratingCount > 0
+                ? `★ ${Number(currentMovie.averageRating).toFixed(1)} / 5 from ${currentMovie.ratingCount} reviews`
+                : 'No ratings yet'}</p>
+              {trailerUrl ? (
+                <a className="trailer-button" href={trailerUrl} target="_blank" rel="noopener noreferrer">▶ Watch Trailer</a>
+              ) : <p>Trailer unavailable.</p>}
             </div>
-
           </div>
-
-          {/* Backdrop Gallery */}
-
           {backdrops.length > 0 && (
             <div className="backdrop-gallery">
-
               <h2>Scenes</h2>
-
               <div className="backdrop-grid">
-
-                {backdrops.map((backdrop, index) => (
-                  <img
-                    key={index}
-                    src={backdrop}
-                    alt={`${title} scene ${index + 1}`}
-                  />
-                ))}
-
+                {backdrops.map((backdrop, index) => <img key={backdrop} src={backdrop} alt={`${title} scene ${index + 1}`} loading="lazy" decoding="async" />)}
               </div>
-
             </div>
           )}
-
-          {/* Reviews */}
-
-          <Reviews
-            key={imdbId}
-            imdbId={imdbId}
-            reviewIds={movie.reviewIds}
-          />
-
+          <Reviews key={imdbId} imdbId={imdbId} onChanged={() => setRefreshSequence((current) => current + 1)} />
         </>
       )}
-
     </main>
   )
 }
